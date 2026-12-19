@@ -142,8 +142,9 @@ class Vedika_Admin {
     public function sanitize_api_key( $value ) {
         $value = sanitize_text_field( $value );
 
+        // The field is never filled in, so an empty one keeps the saved key.
         if ( empty( $value ) ) {
-            return '';
+            return empty( $_POST['vedika_remove_api_key'] ) ? get_option( 'vedika_api_key', '' ) : '';
         }
 
         // Must start with vk_.
@@ -221,7 +222,7 @@ class Vedika_Admin {
         <input type="password"
                id="vedika_api_key"
                name="vedika_api_key"
-               value="<?php echo esc_attr( $value ); ?>"
+               value=""
                class="regular-text"
                placeholder="vk_live_xxxxxxxxxxxx"
                autocomplete="off" />
@@ -235,8 +236,12 @@ class Vedika_Admin {
             ?></p>
         <?php endif; ?>
         <p class="description">
-            <?php esc_html_e( 'Enter your Vedika API key. Leave blank to use sandbox (free, sample data).', 'vedika-astrology' ); ?>
+            <?php esc_html_e( 'Enter your Vedika API key. Leave blank to keep the saved key. With no key, the free sandbox shows sample data.', 'vedika-astrology' ); ?>
         </p>
+        <?php if ( $value ) : ?>
+            <p><label><input type="checkbox" name="vedika_remove_api_key" value="1" />
+                <?php esc_html_e( 'Remove the saved key', 'vedika-astrology' ); ?></label></p>
+        <?php endif; ?>
         <?php
     }
 
@@ -429,16 +434,10 @@ class Vedika_Admin {
         <table class="widefat striped">
             <tbody>
                 <?php if ( isset( $stats['totalQueries'] ) ) : ?>
-                <tr><th><?php esc_html_e( 'Total Queries', 'vedika-astrology' ); ?></th><td><?php echo esc_html( number_format( $stats['totalQueries'] ) ); ?></td></tr>
-                <?php endif; ?>
-                <?php if ( isset( $stats['queriesThisMonth'] ) ) : ?>
-                <tr><th><?php esc_html_e( 'This Month', 'vedika-astrology' ); ?></th><td><?php echo esc_html( number_format( $stats['queriesThisMonth'] ) ); ?></td></tr>
+                <tr><th><?php esc_html_e( 'Queries (last 30 days)', 'vedika-astrology' ); ?></th><td><?php echo esc_html( number_format( $stats['totalQueries'] ) ); ?></td></tr>
                 <?php endif; ?>
                 <?php if ( isset( $stats['walletBalance'] ) ) : ?>
                 <tr><th><?php esc_html_e( 'Wallet Balance', 'vedika-astrology' ); ?></th><td>$<?php echo esc_html( number_format( $stats['walletBalance'] / 100, 2 ) ); ?></td></tr>
-                <?php endif; ?>
-                <?php if ( isset( $stats['plan'] ) ) : ?>
-                <tr><th><?php esc_html_e( 'Plan', 'vedika-astrology' ); ?></th><td><?php echo esc_html( ucfirst( $stats['plan'] ) ); ?></td></tr>
                 <?php endif; ?>
             </tbody>
         </table>

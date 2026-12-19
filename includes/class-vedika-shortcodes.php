@@ -215,13 +215,26 @@ class Vedika_Shortcodes {
             return $this->render_error( $data );
         }
 
-        $card = isset( $data['card'] ) ? $data['card'] : $data;
-        $name     = isset( $card['name'] )    ? $card['name']    : __( 'The Fool', 'vedika-astrology' );
-        $meaning  = isset( $card['meaning'] ) ? $card['meaning'] : '';
+        // Live shape: { cardOfTheDay: { card: { name, arcana, element, keywords }, meaning, isReversed } }.
+        // Older/flat shapes ({ card: {...} } or the card fields at top level) still work.
+        $day  = ( isset( $data['cardOfTheDay'] ) && is_array( $data['cardOfTheDay'] ) ) ? $data['cardOfTheDay'] : $data;
+        $card = ( isset( $day['card'] ) && is_array( $day['card'] ) ) ? $day['card'] : $day;
+
+        if ( empty( $card['name'] ) ) {
+            // Never show a made-up card when the reply has none.
+            return $this->render_error( null );
+        }
+
+        $name     = $card['name'];
+        $meaning  = isset( $day['meaning'] ) ? $day['meaning'] : ( isset( $card['meaning'] ) ? $card['meaning'] : '' );
         $keywords = isset( $card['keywords'] ) && is_array( $card['keywords'] ) ? $card['keywords'] : array();
         $arcana   = isset( $card['arcana'] )  ? ucfirst( $card['arcana'] ) : '';
         $element  = isset( $card['element'] ) ? $card['element'] : '';
-        $upright  = isset( $card['upright'] ) ? $card['upright'] : true;
+        if ( isset( $day['isReversed'] ) ) {
+            $upright = ! $day['isReversed'];
+        } else {
+            $upright = isset( $card['upright'] ) ? (bool) $card['upright'] : true;
+        }
 
         ob_start();
         ?>
@@ -282,14 +295,21 @@ class Vedika_Shortcodes {
         $nakshatra = $this->deep_get( $data, 'nakshatra.name', '' );
         $yoga      = $this->deep_get( $data, 'yoga.name', '' );
         $karana    = $this->deep_get( $data, 'karana.name', '' );
-        $day       = isset( $data['day'] ) ? $data['day'] : gmdate( 'l' );
+        // The weekday comes from the reply (vara), never from the server clock.
+        $day = $this->deep_get( $data, 'vara.name', isset( $data['day'] ) && is_string( $data['day'] ) ? $data['day'] : '' );
+        // Sunrise and sunset sit under sunMoon in the live reply; older shapes had them at the top.
+        $sunrise = $this->format_clock_time( $this->deep_get( $data, 'sunMoon.sunrise', isset( $data['sunrise'] ) ? $data['sunrise'] : '' ) );
+        $sunset  = $this->format_clock_time( $this->deep_get( $data, 'sunMoon.sunset', isset( $data['sunset'] ) ? $data['sunset'] : '' ) );
+        $basis   = $this->deep_get( $data, 'dayBasis.date', '' );
+        $date_ts = $basis ? strtotime( $basis . ' 12:00:00 UTC' ) : false;
+        $date_str = $date_ts ? gmdate( 'F j, Y', $date_ts ) : ( $atts['date'] ?: gmdate( 'F j, Y' ) );
 
         ob_start();
         ?>
         <div class="vedika-panchang vedika-card">
             <div class="vedika-panchang-header">
                 <h3><?php esc_html_e( "Today's Panchang", 'vedika-astrology' ); ?></h3>
-                <span class="vedika-date"><?php echo esc_html( $atts['date'] ?: gmdate( 'F j, Y' ) ); ?></span>
+                <span class="vedika-date"><?php echo esc_html( $date_str ); ?></span>
             </div>
             <table class="vedika-panchang-table">
                 <tbody>
@@ -308,17 +328,11 @@ class Vedika_Shortcodes {
                     <?php if ( $karana ) : ?>
                     <tr><th><?php esc_html_e( 'Karana', 'vedika-astrology' ); ?></th><td><?php echo esc_html( $karana ); ?></td></tr>
                     <?php endif; ?>
-                    <?php if ( ! empty( $data['sunrise'] ) ) : ?>
-                    <tr>
-                        <th><?php esc_html_e( 'Sunrise', 'vedika-astrology' ); ?></th>
-                        <td><?php echo esc_html( is_array( $data['sunrise'] ) ? ( $data['sunrise']['time'] ?? '' ) : $data['sunrise'] ); ?></td>
-                    </tr>
+                    <?php if ( $sunrise ) : ?>
+                    <tr><th><?php esc_html_e( 'Sunrise', 'vedika-astrology' ); ?></th><td><?php echo esc_html( $sunrise ); ?></td></tr>
                     <?php endif; ?>
-                    <?php if ( ! empty( $data['sunset'] ) ) : ?>
-                    <tr>
-                        <th><?php esc_html_e( 'Sunset', 'vedika-astrology' ); ?></th>
-                        <td><?php echo esc_html( is_array( $data['sunset'] ) ? ( $data['sunset']['time'] ?? '' ) : $data['sunset'] ); ?></td>
-                    </tr>
+                    <?php if ( $sunset ) : ?>
+                    <tr><th><?php esc_html_e( 'Sunset', 'vedika-astrology' ); ?></th><td><?php echo esc_html( $sunset ); ?></td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>
@@ -551,6 +565,25 @@ class Vedika_Shortcodes {
             return $data['description'];
         }
         return __( 'Horoscope data is currently unavailable. Please try again later.', 'vedika-astrology' );
+    }
+
+    /**
+     * Turn a time value into HH:MM. Accepts an ISO 8601 string, { time: "..." } or "HH:MM".
+     *
+     * @param mixed $value Raw value from the API.
+     * @return string Empty string when no clock time can be read.
+     */
+    private function format_clock_time( $value ) {
+        if ( is_array( $value ) ) {
+            $value = isset( $value['time'] ) ? $value['time'] : '';
+        }
+        if ( ! is_string( $value ) ) {
+            return '';
+        }
+        if ( preg_match( '/(?:T|\s|^)(\d{2}:\d{2})(?::\d{2})?/', $value, $m ) ) {
+            return $m[1];
+        }
+        return '';
     }
 
     /**

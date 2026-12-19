@@ -3,7 +3,7 @@
  * Plugin Name: Vedika Astrology
  * Plugin URI: https://vedika.io/docs/sdk/wordpress-plugin
  * Description: Add astrology, tarot, numerology, and horoscope features to your WordPress site. Connects to the Vedika API.
- * Version: 1.0.2
+ * Version: 1.0.3
  * Author: Vedika Intelligence
  * Author URI: https://vedika.io
  * License: GPL-2.0+
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'VEDIKA_ASTROLOGY_VERSION', '1.0.2' );
+define( 'VEDIKA_ASTROLOGY_VERSION', '1.0.3' );
 define( 'VEDIKA_ASTROLOGY_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'VEDIKA_ASTROLOGY_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'VEDIKA_ASTROLOGY_BASENAME', plugin_basename( __FILE__ ) );
@@ -83,7 +83,7 @@ final class Vedika_Astrology {
     }
 
     /**
-     * Retired 2026-10-26 for the existing WordPress.org Astrology review (R-004).
+     * Retired: kept as an empty method.
      * WordPress 4.6+ loads directory language packs automatically; minimum is 6.0.
      * Kept for existing callers; there is no manual loader or init hook.
      *
@@ -195,15 +195,18 @@ register_deactivation_hook( __FILE__, 'vedika_astrology_deactivate' );
 /**
  * Rate-limit check for AJAX handlers.
  * Returns true if the request should be rejected (over limit).
+ * Each bucket counts on its own: sign tabs allow more than twelve a minute.
  *
+ * @param string $bucket Counter name.
+ * @param int    $limit  Requests allowed per minute.
  * @return bool
  */
-function vedika_ajax_rate_limited() {
+function vedika_ajax_rate_limited( $bucket = 'form', $limit = 10 ) {
     $ip            = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0' ) );
-    $transient_key = 'vedika_ajax_limit_' . md5( $ip );
+    $transient_key = 'vedika_ajax_limit_' . $bucket . '_' . md5( $ip );
     $count         = (int) get_transient( $transient_key );
 
-    if ( $count >= 10 ) {
+    if ( $count >= $limit ) {
         return true;
     }
 
@@ -318,7 +321,7 @@ add_action( 'wp_ajax_vedika_horoscope_sign', 'vedika_ajax_horoscope_sign' );
 add_action( 'wp_ajax_nopriv_vedika_horoscope_sign', 'vedika_ajax_horoscope_sign' );
 
 function vedika_ajax_horoscope_sign() {
-    if ( vedika_ajax_rate_limited() ) {
+    if ( vedika_ajax_rate_limited( 'sign', 30 ) ) {
         wp_send_json_error( array( 'message' => __( 'Too many requests. Please wait a moment and try again.', 'vedika-astrology' ) ), 429 );
     }
 
